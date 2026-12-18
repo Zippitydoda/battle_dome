@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Battle Dome — Retro 2D Arena</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231b1628'/%3E%3Crect x='3' y='2' width='10' height='2' fill='%23f6c453'/%3E%3Crect x='4' y='4' width='8' height='4' fill='%23d97706'/%3E%3Crect x='6' y='8' width='4' height='4' fill='%23f6c453'/%3E%3Crect x='4' y='12' width='8' height='2' fill='%23b45309'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Top Arcade Header -->
+    <header class="arcade-header pixel-box pixel-box-gold">
+      <div class="brand">
+        <div>
+          <h1 class="brand-badge">⚔ BATTLE DOME</h1>
+          <div class="brand-sub">16-Bit Arena Edition</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="scoreboard" aria-label="Session Record">
+          <div class="score-pill win">W:<span id="score-win" class="score-val">0</span></div>
+          <div class="score-pill draw">D:<span id="score-draw" class="score-val">0</span></div>
+          <div class="score-pill lose">L:<span id="score-lose" class="score-val">0</span></div>
+        </div>
+        <button id="mute-btn" class="arcade-btn" type="button">SFX: ON</button>
+        <button id="reset-btn" class="arcade-btn" type="button">RESET</button>
+      </div>
+    </header>
+
+    <div id="error-toast" class="error-toast hidden" role="alert"></div>
+
+    <!-- Arena Canvas Stage -->
+    <section class="arena-frame pixel-box" aria-label="Battle Arena">
+      <canvas id="arena-canvas" width="960" height="440"></canvas>
+      <div class="arena-scanlines" aria-hidden="true"></div>
+      <div id="phase-overlay" class="phase-overlay" aria-live="polite"></div>
+      <button id="skip-btn" class="arcade-btn skip-btn hidden" type="button">SKIP ▶</button>
+    </section>
+
+    <!-- Dual Fighter HUD -->
+    <section class="hud-strip" aria-label="Fighter Stats">
+      <article class="fighter-hud pixel-box player">
+        <div class="hud-top">
+          <div>
+            <div class="hud-role">YOU</div>
+            <div id="player-name" class="hud-name">SELECT HERO</div>
+          </div>
+          <div id="player-power" class="hud-power">PWR --</div>
+        </div>
+        <div class="gear-list">
+          <div class="gear-row">
+            <div class="gear-info">
+              <div id="player-weapon-icon" class="gear-icon"></div>
+              <div class="gear-text">
+                <span class="gear-slot-label">WEAPON</span>
+                <span id="player-weapon-name" class="gear-name">---</span>
+              </div>
+            </div>
+            <span id="player-weapon-bonus" class="bonus-pill bonus-idle">--</span>
+          </div>
+          <div class="gear-row">
+            <div class="gear-info">
+              <div id="player-armor-icon" class="gear-icon"></div>
+              <div class="gear-text">
+                <span class="gear-slot-label">ARMOR</span>
+                <span id="player-armor-name" class="gear-name">---</span>
+              </div>
+            </div>
+            <span id="player-armor-bonus" class="bonus-pill bonus-idle">--</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="fighter-hud pixel-box opponent">
+        <div class="hud-top">
+          <div>
+            <div class="hud-role">CPU</div>
+            <div id="opponent-name" class="hud-name">WAITING...</div>
+          </div>
+          <div id="opponent-power" class="hud-power">PWR --</div>
+        </div>
+        <div class="gear-list">
+          <div class="gear-row">
+            <div class="gear-info">
+              <div id="opponent-weapon-icon" class="gear-icon"></div>
+              <div class="gear-text">
+                <span class="gear-slot-label">WEAPON</span>
+                <span id="opponent-weapon-name" class="gear-name">---</span>
+              </div>
+            </div>
+            <span id="opponent-weapon-bonus" class="bonus-pill bonus-idle">--</span>
+          </div>
+          <div class="gear-row">
+            <div class="gear-info">
+              <div id="opponent-armor-icon" class="gear-icon"></div>
+              <div class="gear-text">
+                <span class="gear-slot-label">ARMOR</span>
+                <span id="opponent-armor-name" class="gear-name">---</span>
+              </div>
+            </div>
+            <span id="opponent-armor-bonus" class="bonus-pill bonus-idle">--</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Narrator / Battle Log -->
+    <section class="narrator-box pixel-box" aria-live="polite">
+      <p id="narrator-text" class="narrator-text">Choose your champion to enter the Battle Dome!</p>
+      <span id="narrator-tag" class="narrator-tag">SELECT</span>
+    </section>
+
+    <!-- Interactive Deck -->
+    <section id="select-panel" class="deck-panel pixel-box">
+      <div class="deck-header">
+        <h2 class="deck-title">CHOOSE YOUR CHAMPION</h2>
+        <span class="deck-hint">Gear is rolled randomly each round</span>
+      </div>
+      <div id="roster-grid" class="roster-grid"></div>
+    </section>
+
+    <section id="grail-panel" class="deck-panel pixel-box pixel-box-gold hidden">
+      <div class="deck-header">
+        <h2 id="grail-title" class="deck-title">HOLY GRAIL LAST CHANCE</h2>
+        <span id="grail-hint" class="deck-hint">Pick a chalice between 1 and 10!</span>
+      </div>
+      <div id="grail-grid" class="grail-grid"></div>
+      <div id="grail-result-bar" class="grail-result-bar hidden">
+        <div id="grail-result-text" class="narrator-text"></div>
+        <button id="grail-again-btn" class="arcade-btn arcade-btn-gold" type="button">FIGHT AGAIN</button>
+      </div>
+    </section>
+
+    <section id="post-round-panel" class="deck-panel pixel-box hidden">
+      <div class="post-round">
+        <div>
+          <h2 id="outcome-headline" class="outcome-headline win">VICTORY!</h2>
+          <p id="outcome-sub" class="outcome-sub"></p>
+        </div>
+        <button id="play-again-btn" class="arcade-btn arcade-btn-primary" type="button">FIGHT AGAIN</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/icons.js"></script>
+  <script src="/static/sfx.js"></script>
+  <script src="/static/game.js"></script>
+</body>
+</html>

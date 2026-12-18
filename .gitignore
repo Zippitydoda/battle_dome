@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.venv/
+
+# Raw generated sprite assets (processed sheets live in static/assets/sprites/)
+static/assets/raw/

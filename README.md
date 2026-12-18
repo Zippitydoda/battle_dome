@@ -1,80 +1,78 @@
 # Battle Dome
 
-Battle Dome is a text-based, terminal-run RPG battler written in Python. Players choose from a variety of warrior classes, equip randomly rolled gear, and face off against CPU-controlled opponents in the ultimate arena.
+Battle Dome is a retro 2D RPG battler built in Python. Play it in your browser with animated 16-bit pixel-art sprite sheets and synthesized 8-bit sound effects, or run the classic terminal edition.
 
-Combat resolution relies on a strategic mix of inherent type advantages (rock-paper-scissors style) and gear-based stat bonuses.
+Combat resolution relies on a strategic mix of inherent type advantages (rock-paper-scissors style) and randomly rolled gear bonuses.
 
 ## Features
 
-* **7 Unique Warrior Classes:** Each with specific type advantages over other classes.
-
-* **Randomized Gear System:** Warriors are assigned a random weapon and armor upon creation. If the gear matches the warrior's class (e.g., a Knight wielding a Sword), they receive a high stat bonus. Mismatched gear results in medium bonuses, and "Naked Man" gear yields the lowest bonuses.
-
+* **7 Unique Warrior Classes:** Each with custom 4-pose sprite sheets (`idle`, `attack`, `hit`, `victory`) and specific type advantages.
+* **Randomized Gear System:** Warriors roll a random weapon and armor each round. Matching gear yields a high bonus (`+3`), mismatched gear yields `+2`, and "Naked Man" gear yields `+1`.
 * **Multi-Phase Combat:**
-
   * **Stare Down:** Determines initial advantage based on class matchups.
-
-  * **Battle:** Compares the advantaged player's attack stats against the disadvantaged player's defense stats.
-
-* **Holy Grail Mechanic:** A "last-chance victory" mini-game that triggers on losses or draws, allowing players to guess a randomly generated number to overturn their fate.
-
-* **Stat Tracking:** Keeps a running record of your Wins, Draws, and Losses throughout the session.
+  * **Battle:** Compares the advantaged fighter's attack stat against the defender's defense stat (or total power on a stare-down draw).
+* **Holy Grail Mechanic:** On a loss or draw, pick from 10 golden chalices to overturn your fate (`1–10` exact match on loss, closest guess on draw).
+* **Retro 2D Browser UI:** FastAPI backend + zero-build HTML5 Canvas frontend with class-specific VFX, hit flash, screen shake, pixel-art gear icons, and Web Audio 8-bit SFX (with Mute toggle).
+* **Multi-User Session Isolation:** Each browser tab gets an isolated in-memory server session so concurrent players never collide or see the Holy Grail secret before guessing. Refreshing resets your Win/Draw/Loss record to `0 / 0 / 0`.
 
 ## Character Classes
 
-The game features a rich `character_map` dictating who beats who:
-
 * **Knight:** Beats Bard, Ranger (Weapon: Sword, Armor: Suit of Armor)
-
 * **Ranger:** Beats Rogue, Wizard (Weapon: Bow, Armor: Leather Tunic)
-
 * **Wizard:** Beats Psychic, Knight (Weapon: Magic Wand, Armor: Magic Robes)
-
 * **Bard:** Beats Rogue, Ranger (Weapon: Lute, Armor: Fine Clothes)
-
 * **Rogue:** Beats Psychic, Wizard (Weapon: Dagger, Armor: Hooded Cloak)
-
 * **Psychic:** Beats Bard, Knight (Weapon: Crystal Ball, Armor: Clairvoyant Shawl)
-
 * **Naked Man:** Beats Bard, Knight (Weapon: Empty Handed, Armor: Nudity)
 
 ## Project Structure
 
-* `battle_dome.py`: The main executable file containing the game loop, battle logic, and the Holy Grail mini-game.
-
-* `Warrior.py`: Contains the `Warrior` class, which handles character instantiation, random gear assignment, and bonus calculations.
-
-* `character_map.py`: A configuration file containing the `WARRIOR_LOGIC` dictionary that maps type advantages and optimal gear for each class.
-
-* `test_Warrior.py`: A Pytest suite containing unit tests to verify the integrity of the battle calculation logic.
+* `app.py`: FastAPI web server, isolated session store, REST API, and static frontend hosting.
+* `battle_dome.py`: Core combat engine (`stare_down`, `battle`, pure `resolve_holy_grail`) and original CLI game.
+* `Warrior.py`: `Warrior` class handling random gear assignment and bonus calculations.
+* `character_map.py`: `WARRIOR_LOGIC` type advantages and signature gear map.
+* `static/`: Zero-build retro 2D browser frontend (`index.html`, `styles.css`, `game.js`, `icons.js`, `sfx.js`, and processed sprite assets in `static/assets/`).
+* `scripts/process_sprites.py`: Asset processing script that keys, slices, uniform-scales, and packs raw sprite sheets.
+* `test_Warrior.py` & `test_api.py`: Pytest suites for combat rules, Holy Grail logic, and FastAPI endpoints.
+* `Dockerfile` & `Procfile`: Ready-to-deploy single-service configs (`$PORT`-aware).
 
 ## Requirements
 
-* Python 3.10 or higher (The codebase utilizes Python's `match/case` syntax).
+* Python 3.10 or higher (uses `match/case` syntax).
+* Dependencies in `requirements.txt` (`fastapi`, `uvicorn`, `httpx`, `pytest`).
 
-* `pytest` (Optional: only required if you want to run the test suite).
+## Quick Start — Retro 2D Browser Edition
 
-## How to Play
+```bash
+pip install -r requirements.txt
+python app.py
+```
 
-1. Clone or download the repository to your local machine.
+Then open **http://localhost:8000** in your browser.
 
-2. Open your terminal and navigate to the project directory.
+## Classic Terminal Edition
 
-3. Run the main script:
-
-   ```
-   python battle_dome.py
-   
-   ```
-
-4. Follow the on-screen prompts to select your warrior. The game will randomly generate your gear and your opponent, calculate the battle outcome, and ask if you'd like to play again.
+```bash
+python battle_dome.py
+```
 
 ## Running Tests
 
-To run the automated tests and verify the combat logic, ensure you have `pytest` installed:
-
+```bash
+pytest -v
 ```
-pip install pytest
-pytest test_Warrior.py
 
+## Deploying Online
+
+Battle Dome ships with a `$PORT`-aware `Dockerfile` and `Procfile` for one-service hosting (e.g., Render, Railway, Fly.io):
+
+```bash
+docker build -t battle-dome .
+docker run -p 8000:8000 battle-dome
+```
+
+Or via Uvicorn directly:
+
+```bash
+uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000}
 ```

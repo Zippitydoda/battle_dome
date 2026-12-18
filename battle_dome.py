@@ -71,6 +71,69 @@ def main():
                 print("Please enter only 'y' or 'n'")
 
 
+def resolve_holy_grail(
+    outcome: Outcome,
+    user_guess: int | None,
+    holy_grail: int,
+    opponent_guess: int | None = None,
+) -> tuple[Outcome, str]:
+    """Pure resolver for the Holy Grail last-chance mini-game."""
+    if not (1 <= holy_grail <= 10):
+        raise ValueError("holy_grail must be between 1 and 10")
+    if user_guess is not None and not (1 <= user_guess <= 10):
+        raise ValueError("user_guess must be between 1 and 10")
+    if opponent_guess is not None and not (1 <= opponent_guess <= 10):
+        raise ValueError("opponent_guess must be between 1 and 10")
+
+    match outcome:
+        case Outcome.WIN:
+            if opponent_guess is None:
+                raise ValueError("opponent_guess is required when outcome is WIN")
+            if opponent_guess == holy_grail:
+                return Outcome.LOSE, "The opponent guessed correctly and stole the win!"
+            return (
+                Outcome.WIN,
+                f"The opponent guessed incorrectly (Grail was {holy_grail}). Your victory stands!",
+            )
+
+        case Outcome.LOSE:
+            if user_guess is None:
+                raise ValueError("user_guess is required when outcome is LOSE")
+            if user_guess == holy_grail:
+                return Outcome.WIN, "You guessed correctly and stole the win!"
+            return (
+                Outcome.LOSE,
+                f"You guessed incorrectly (Grail was {holy_grail}). You lose!",
+            )
+
+        case Outcome.DRAW:
+            if user_guess is None or opponent_guess is None:
+                raise ValueError(
+                    "user_guess and opponent_guess are required when outcome is DRAW"
+                )
+            user_diff = abs(user_guess - holy_grail)
+            opponent_diff = abs(opponent_guess - holy_grail)
+            if user_diff < opponent_diff:
+                return Outcome.WIN, "You were closer! You win!"
+            if opponent_diff < user_diff:
+                return Outcome.LOSE, "The opponent was closer! You lose!"
+            return (
+                Outcome.DRAW,
+                "You both guessed equally close! It remains a true draw!",
+            )
+
+
+def _prompt_grail_guess() -> int:
+    while True:
+        try:
+            user_guess = int(input("Pick a number between 1 and 10: "))
+            if 1 <= user_guess <= 10:
+                return user_guess
+            print("Please enter a number between 1 and 10.")
+        except ValueError:
+            print("Please enter a valid number.")
+
+
 def last_chance_victory(outcome: Outcome) -> Outcome:
     # Generate a randomly selected number 1-10
     holy_grail = random.randint(1, 10)
@@ -92,60 +155,34 @@ def last_chance_victory(outcome: Outcome) -> Outcome:
     match outcome:
         case Outcome.WIN:
             print("Your opponent gets a chance to steal the victory!")
-            # Corrected to match the 1-10 range of the holy_grail
             opponent_guess = random.randint(1, 10)
             print(f"Opponent guessed: {opponent_guess}")
-            
-            if opponent_guess == holy_grail:
-                print("The opponent guessed correctly and stole the win!")
-                return Outcome.LOSE
-            else:
-                print(f"The opponent guessed incorrectly (Grail was {holy_grail}). Your victory stands!")
-                return Outcome.WIN
-                
+            final_outcome, message = resolve_holy_grail(
+                outcome, None, holy_grail, opponent_guess
+            )
+            print(message)
+            return final_outcome
+
         case Outcome.LOSE:
             print("You have one last chance to steal the victory!")
-            while True:
-                try:
-                    user_guess = int(input("Pick a number between 1 and 10: "))
-                    break
-                except ValueError:
-                    print("Please enter a valid number.")
-                    
-            if user_guess == holy_grail:
-                print("You guessed correctly and stole the win!")
-                return Outcome.WIN
-            else:
-                print(f"You guessed incorrectly (Grail was {holy_grail}). You lose!")
-                return Outcome.LOSE
-                
+            user_guess = _prompt_grail_guess()
+            final_outcome, message = resolve_holy_grail(
+                outcome, user_guess, holy_grail
+            )
+            print(message)
+            return final_outcome
+
         case Outcome.DRAW:
             print("It's a draw! Whoever guesses closest to the Holy Grail wins.")
             opponent_guess = random.randint(1, 10)
-            
-            while True:
-                try:
-                    user_guess = int(input("Pick a number between 1 and 10: "))
-                    break
-                except ValueError:
-                    print("Please enter a valid number.")
-                    
+            user_guess = _prompt_grail_guess()
             print(f"Opponent guessed: {opponent_guess}")
             print(f"The Holy Grail number was: {holy_grail}")
-            
-            # Calculate who is closer using absolute difference
-            user_diff = abs(user_guess - holy_grail)
-            opponent_diff = abs(opponent_guess - holy_grail)
-            
-            if user_diff < opponent_diff:
-                print("You were closer! You win!")
-                return Outcome.WIN
-            elif opponent_diff < user_diff:
-                print("The opponent was closer! You lose!")
-                return Outcome.LOSE
-            else:
-                print("You both guessed equally close! It remains a true draw!")
-                return Outcome.DRAW
+            final_outcome, message = resolve_holy_grail(
+                outcome, user_guess, holy_grail, opponent_guess
+            )
+            print(message)
+            return final_outcome
 
 
 # Compare warriors to see what the type advantage is.
