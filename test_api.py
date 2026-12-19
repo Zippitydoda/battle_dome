@@ -194,3 +194,21 @@ def test_session_store_ttl_expiration():
     # Simulate expiration
     s.last_active -= 99999
     assert store.get(s.session_id) is None
+
+
+def test_modular_chibi_pixel_assets_exist_with_expected_dimensions():
+    from PIL import Image
+
+    expected = {
+        "static/assets/sprites/heads_sheet.png": (252, 144),
+        "static/assets/sprites/armors_back_sheet.png": (252, 144),
+        "static/assets/sprites/armors_front_sheet.png": (252, 144),
+        "static/assets/sprites/weapons_sheet.png": (252, 144),
+        "static/assets/sprites/grail_sheet.png": (256, 128),
+        "static/assets/arena_bg.png": (960, 440),
+    }
+    for rel_path, expected_size in expected.items():
+        path = ROOT / rel_path
+        assert path.exists(), f"Missing asset: {path}"
+        with Image.open(path) as img:
+            assert img.size == expected_size, f"{rel_path}: got {img.size}, expected {expected_size}"

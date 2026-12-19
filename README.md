@@ -6,13 +6,15 @@ Combat resolution relies on a strategic mix of inherent type advantages (rock-pa
 
 ## Features
 
-* **7 Unique Warrior Classes:** Each with custom 4-pose sprite sheets (`idle`, `attack`, `hit`, `victory`) and specific type advantages.
+* **7 Unique Warrior Classes:** Each with chunky bold-outline chibi pixel art (`idle`, `attack`, `hit`, `victory`) and specific type advantages.
+* **343 Visual Gear Combinations:** Modular true-grid paper-doll sprites (`Class = Head/Hat/Face`, `Armor = Body/Outfit/Legs/Shield`, `Weapon = Held Weapon`) composite all 7 × 7 × 7 combinations live on Canvas—so mismatched rolls like a Knight helmet over a `CENSORED` bar strumming a Lute are visibly drawn and animated!
 * **Randomized Gear System:** Warriors roll a random weapon and armor each round. Matching gear yields a high bonus (`+3`), mismatched gear yields `+2`, and "Naked Man" gear yields `+1`.
+* **Gear-Driven Animations & SFX:** Live on-sprite gear roll cycling (with `+3 MATCH!` sparkle pop), 100% **weapon-driven** attack poses/VFX/SFX, and **armor-driven** defensive block VFX/SFX (shield clang, arcane ward, shadow afterimages, dazzling sparkles, dust brace, psychic diamond, blinding censor glint).
 * **Multi-Phase Combat:**
   * **Stare Down:** Determines initial advantage based on class matchups.
   * **Battle:** Compares the advantaged fighter's attack stat against the defender's defense stat (or total power on a stare-down draw).
-* **Holy Grail Mechanic:** On a loss or draw, pick from 10 golden chalices to overturn your fate (`1–10` exact match on loss, closest guess on draw).
-* **Retro 2D Browser UI:** FastAPI backend + zero-build HTML5 Canvas frontend with class-specific VFX, hit flash, screen shake, pixel-art gear icons, and Web Audio 8-bit SFX (with Mute toggle).
+* **Holy Grail Mechanic:** On a loss or draw, pick from 10 chunky pixel-art golden chalices to overturn your fate (`1–10` exact match on loss, closest guess on draw).
+* **Retro 2D Browser UI:** FastAPI backend + zero-build HTML5 Canvas frontend on a unified `5×` integer pixel grid (`192×88` logical), with a bright arcade colosseum, animated flickering pixel torches, cheering pixel crowd, and Web Audio 8-bit SFX (with Mute toggle).
 * **Multi-User Session Isolation:** Each browser tab gets an isolated in-memory server session so concurrent players never collide or see the Holy Grail secret before guessing. Refreshing resets your Win/Draw/Loss record to `0 / 0 / 0`.
 
 ## Character Classes
@@ -32,7 +34,7 @@ Combat resolution relies on a strategic mix of inherent type advantages (rock-pa
 * `Warrior.py`: `Warrior` class handling random gear assignment and bonus calculations.
 * `character_map.py`: `WARRIOR_LOGIC` type advantages and signature gear map.
 * `static/`: Zero-build retro 2D browser frontend (`index.html`, `styles.css`, `game.js`, `icons.js`, `sfx.js`, and processed sprite assets in `static/assets/`).
-* `scripts/process_sprites.py`: Asset processing script that keys, slices, uniform-scales, and packs raw sprite sheets.
+* `scripts/build_chibi_assets.py`: Deterministic true-grid pixel-art compiler that generates the modular chibi layers (`heads_sheet.png`, `armors_back_sheet.png`, `armors_front_sheet.png`, `weapons_sheet.png`), signature portrait sheets, Holy Grail chalices, and bright colosseum backdrop.
 * `test_Warrior.py` & `test_api.py`: Pytest suites for combat rules, Holy Grail logic, and FastAPI endpoints.
 * `Dockerfile` & `Procfile`: Ready-to-deploy single-service configs (`$PORT`-aware).
 

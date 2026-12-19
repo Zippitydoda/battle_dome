@@ -109,40 +109,84 @@ class RetroSFX {
     }
   }
 
-  attack(slug) {
-    switch (slug) {
-      case "knight":
+  attack(weaponName) {
+    switch (weaponName) {
+      case "sword":
         this._tone(700, 0.12, { type: "sawtooth", gain: 0.08, slideTo: 220 });
         this._noise(0.08, { gain: 0.07, cutoff: 2600 });
         break;
-      case "ranger":
+      case "bow":
         this._tone(900, 0.14, { type: "triangle", gain: 0.08, slideTo: 300 });
         this._noise(0.07, { gain: 0.05, cutoff: 3400 });
         break;
-      case "wizard":
+      case "magic wand":
         this._tone(380, 0.08, { type: "square", gain: 0.06, slideTo: 980 });
         this._tone(760, 0.18, { type: "triangle", gain: 0.07, delay: 0.06, slideTo: 1240 });
         break;
-      case "bard":
+      case "lute":
         this._tone(523.25, 0.18, { type: "square", gain: 0.05 });
         this._tone(659.25, 0.18, { type: "square", gain: 0.05, delay: 0.04 });
         this._tone(783.99, 0.22, { type: "square", gain: 0.05, delay: 0.08 });
         break;
-      case "rogue":
+      case "dagger":
         this._noise(0.07, { gain: 0.08, cutoff: 3800 });
         this._noise(0.07, { gain: 0.08, delay: 0.07, cutoff: 3800 });
         this._tone(880, 0.09, { type: "sawtooth", gain: 0.05, slideTo: 310 });
         break;
-      case "psychic":
+      case "Crystal Ball":
         this._tone(300, 0.24, { type: "sine", gain: 0.09, slideTo: 880 });
         this._tone(600, 0.24, { type: "triangle", gain: 0.05, delay: 0.04, slideTo: 240 });
         break;
-      case "naked_man":
+      case "Empty Handed":
         this._tone(240, 0.16, { type: "sawtooth", gain: 0.09, slideTo: 720 });
         this._tone(160, 0.12, { type: "square", gain: 0.08, delay: 0.11, slideTo: 90 });
         break;
       default:
         this._tone(500, 0.12, { type: "square", gain: 0.07, slideTo: 200 });
+    }
+  }
+
+  armorDefend(armorName) {
+    switch (armorName) {
+      case "Suit of Armor":
+        // Metallic shield clang!
+        this._tone(1180, 0.14, { type: "square", gain: 0.06, slideTo: 860 });
+        this._tone(1760, 0.09, { type: "triangle", gain: 0.05, delay: 0.02 });
+        this._noise(0.06, { gain: 0.09, cutoff: 4200 });
+        break;
+      case "Leather Tunic":
+        // Sturdy leather brace thud
+        this._tone(210, 0.11, { type: "triangle", gain: 0.09, slideTo: 95 });
+        this._noise(0.08, { gain: 0.07, cutoff: 650 });
+        break;
+      case "Magic Robes":
+        // Crystalline arcane ward shimmer
+        this._tone(660, 0.1, { type: "sine", gain: 0.06, slideTo: 1320 });
+        this._tone(990, 0.12, { type: "triangle", gain: 0.05, delay: 0.04, slideTo: 1480 });
+        break;
+      case "Fine Clothes":
+        // Dazzling sparkle arpeggio
+        this._tone(783.99, 0.06, { type: "triangle", gain: 0.05 });
+        this._tone(1046.5, 0.06, { type: "triangle", gain: 0.05, delay: 0.04 });
+        this._tone(1318.5, 0.1, { type: "triangle", gain: 0.05, delay: 0.08 });
+        break;
+      case "Hooded Cloak":
+        // Stealth shadow whoosh
+        this._noise(0.14, { gain: 0.08, cutoff: 1800 });
+        this._tone(420, 0.1, { type: "sine", gain: 0.04, slideTo: 180 });
+        break;
+      case "Clairvoyant Shawl":
+        // Mystic resonant psi-hum
+        this._tone(480, 0.18, { type: "sine", gain: 0.07, slideTo: 620 });
+        this._tone(240, 0.18, { type: "triangle", gain: 0.05, slideTo: 310 });
+        break;
+      case "Nudity":
+        // Comedic blinding censor sparkle-boing!
+        this._tone(310, 0.11, { type: "square", gain: 0.06, slideTo: 760 });
+        this._tone(1520, 0.09, { type: "triangle", gain: 0.05, delay: 0.05, slideTo: 1980 });
+        break;
+      default:
+        this._tone(320, 0.08, { type: "triangle", gain: 0.05 });
     }
   }
 

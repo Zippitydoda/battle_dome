@@ -88,13 +88,14 @@ const GEAR_ICONS = {
 
   // --- Armors ---
   "Suit of Armor": `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-    <rect x="4" y="2" width="8" height="3" fill="#cbd5e1"/>
-    <rect x="2" y="4" width="12" height="3" fill="#94a3b8"/>
-    <rect x="4" y="5" width="8" height="7" fill="#e2e8f0"/>
-    <rect x="5" y="6" width="2" height="4" fill="#f8fafc"/>
-    <rect x="7" y="5" width="2" height="7" fill="#64748b"/>
-    <rect x="4" y="12" width="8" height="2" fill="#f6c453"/>
-    <rect x="6" y="2" width="4" height="2" fill="#e94560"/>
+    <rect x="4" y="2" width="8" height="3" fill="#cfdbe8"/>
+    <rect x="2" y="4" width="12" height="3" fill="#469e2f"/>
+    <rect x="4" y="5" width="8" height="7" fill="#73cd4b"/>
+    <rect x="5" y="6" width="2" height="3" fill="#9be85d"/>
+    <rect x="7" y="4" width="2" height="8" fill="#cfdbe8"/>
+    <rect x="4" y="10" width="8" height="2" fill="#6b3a19"/>
+    <rect x="7" y="10" width="2" height="2" fill="#ffd24c"/>
+    <rect x="6" y="2" width="4" height="2" fill="#e84152"/>
   </svg>`,
 
   "Leather Tunic": `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">

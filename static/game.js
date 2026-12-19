@@ -1,59 +1,111 @@
-/* Battle Dome — Retro 2D Canvas Engine & Game Controller */
+/* Battle Dome — Chunky Chibi Modular 343-Combo Pixel-Art Canvas Engine */
 
 (() => {
-  const FRAME_SIZE = 128;
-  const CANVAS_W = 960;
-  const CANVAS_H = 440;
-  const FLOOR_Y = 398;
-  const DRAW_SCALE = 1.65;
-  const DRAW_SIZE = FRAME_SIZE * DRAW_SCALE; // ~211px tall
+  // Unified integer pixel grid: entire 960x440 Canvas renders at exact 5x scale (192x88 logical)
+  const PX = 5;
+  const GRID_W = 192;
+  const GRID_H = 88;
+  const CANVAS_W = GRID_W * PX; // 960
+  const CANVAS_H = GRID_H * PX; // 440
 
-  const PLAYER_HOME_X = 250;
-  const OPP_HOME_X = 710;
+  const SPRITE_GRID = 36;
+  const DRAW_SIZE = SPRITE_GRID * PX; // 180
+  const FLOOR_Y = 79 * PX; // 395 — feet sit right in middle of bright sunlit arena stage!
 
-  const ALL_GEAR_WEAPONS = [
-    "sword",
-    "bow",
-    "magic wand",
-    "lute",
-    "dagger",
-    "Crystal Ball",
-    "Empty Handed",
-  ];
-  const ALL_GEAR_ARMORS = [
-    "Suit of Armor",
-    "Leather Tunic",
-    "Magic Robes",
-    "Fine Clothes",
-    "Hooded Cloak",
-    "Clairvoyant Shawl",
-    "Nudity",
-  ];
+  const PLAYER_HOME_X = 50 * PX; // 250
+  const OPP_HOME_X = 142 * PX;   // 710
 
-  const CLASS_COLORS = {
-    knight: "#e2e8f0",
-    ranger: "#4ade80",
-    wizard: "#38bdf8",
-    bard: "#f472b6",
-    rogue: "#e94560",
-    psychic: "#c084fc",
-    naked_man: "#f6c453",
+  // Modular sprite sheet column/row maps (exact match to scripts/build_chibi_assets.py)
+  const HEAD_INDEX = {
+    knight: 0,
+    ranger: 1,
+    wizard: 2,
+    bard: 3,
+    rogue: 4,
+    psychic: 5,
+    naked_man: 6,
+  };
+  const ARMOR_INDEX = {
+    "Suit of Armor": 0,
+    "Leather Tunic": 1,
+    "Magic Robes": 2,
+    "Fine Clothes": 3,
+    "Hooded Cloak": 4,
+    "Clairvoyant Shawl": 5,
+    Nudity: 6,
+  };
+  const WEAPON_INDEX = {
+    sword: 0,
+    bow: 1,
+    "magic wand": 2,
+    lute: 3,
+    dagger: 4,
+    "Crystal Ball": 5,
+    "Empty Handed": 6,
   };
 
-  // Exact censor bar [x, y, w, h] inside each 128x128 naked_man_sheet.png frame
-  const NAKED_MAN_BAR_RECTS = [
-    [34, 76, 49, 18],
-    [28, 77, 50, 17],
-    [43, 75, 49, 17],
-    [43, 76, 49, 17],
+  const ALL_GEAR_WEAPONS = Object.keys(WEAPON_INDEX);
+  const ALL_GEAR_ARMORS = Object.keys(ARMOR_INDEX);
+
+  const WEAPON_COLORS = {
+    sword: "#f0f6fc",
+    bow: "#ffd24c",
+    "magic wand": "#5ce8ff",
+    lute: "#ffd24c",
+    dagger: "#e84152",
+    "Crystal Ball": "#c98cff",
+    "Empty Handed": "#ffd24c",
+  };
+
+  // Exact stone torch bracket logical X coords from build_chibi_assets.py
+  const TORCH_XS = [8, 30, 62, 126, 158, 180];
+
+  // Cheerful colorful pixel crowd seated in the dark recessed tiers (y = 44..52)
+  const CROWD_COLORS = [
+    "#e84152", "#3b78f0", "#73cd4b", "#ffd24c", "#9a52e0",
+    "#ff9185", "#5ce8ff", "#ffffff", "#f2a65a", "#e052b8",
+  ];
+  const CROWD_SPECTATORS = [];
+  for (let row = 0; row < 2; row++) {
+    for (let lx = 6; lx < GRID_W - 6; lx += 6) {
+      // Leave tiny breathing gap around torch brackets
+      if (TORCH_XS.some((tx) => Math.abs(lx - tx) < 3)) continue;
+      if ((lx + row * 7) % 18 === 0) continue;
+      CROWD_SPECTATORS.push({
+        lx: lx + (row === 1 ? 2 : 0),
+        ly: row === 0 ? 46 : 50,
+        shirt: CROWD_COLORS[(lx * 3 + row * 5) % CROWD_COLORS.length],
+        skin: (lx + row) % 3 === 0 ? "#b87a52" : "#ffd39b",
+        phase: (lx * 0.37 + row * 1.4),
+      });
+    }
+  }
+
+  // Exact body pose offsets from build_chibi_assets.py for pixel-locked censor bar
+  const BODY_OFFSETS = [
+    [0, 0],  // idle
+    [1, 0],  // attack
+    [-1, 1], // hit
+    [0, -1], // victory
   ];
 
-  // Offscreen scratch canvas so hit-flash masks strictly to sprite silhouette pixels
+  // Reusable 36x36 offscreen scratch canvases for razor-sharp paper-doll compositing & hit-flash
+  const spriteCanvas = document.createElement("canvas");
+  spriteCanvas.width = SPRITE_GRID;
+  spriteCanvas.height = SPRITE_GRID;
+  const spriteCtx = spriteCanvas.getContext("2d");
+  spriteCtx.imageSmoothingEnabled = false;
+
   const flashCanvas = document.createElement("canvas");
-  flashCanvas.width = FRAME_SIZE;
-  flashCanvas.height = FRAME_SIZE;
+  flashCanvas.width = SPRITE_GRID;
+  flashCanvas.height = SPRITE_GRID;
   const flashCtx = flashCanvas.getContext("2d");
   flashCtx.imageSmoothingEnabled = false;
+
+  // --- Helpers ---
+  function snapPx(val) {
+    return Math.round(val / PX) * PX;
+  }
 
   function formatGearName(name) {
     if (!name) return "---";
@@ -61,6 +113,11 @@
       .split(" ")
       .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ""))
       .join(" ");
+  }
+
+  function fillLogicalRect(lx, ly, lw, lh, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(lx) * PX, Math.round(ly) * PX, Math.round(lw) * PX, Math.round(lh) * PX);
   }
 
   // --- State ---
@@ -78,7 +135,10 @@
   const images = {
     arena: null,
     grail: null,
-    warriors: {},
+    heads: null,
+    armorsBack: null,
+    armorsFront: null,
+    weapons: null,
   };
 
   function loadImage(src) {
@@ -235,22 +295,33 @@
     });
   }
 
-  // --- Arena 60 FPS Canvas Engine ---
+  function getSignatureLoadout(slug) {
+    const entry = roster.find((w) => w.slug === slug);
+    if (!entry) return { armor: "Suit of Armor", weapon: "sword" };
+    return { armor: entry.signature_armor, weapon: entry.signature_weapon };
+  }
+
+  // --- Arena 60 FPS True-Grid Chunky Pixel Canvas Engine ---
   const engine = {
     mode: "IDLE", // IDLE | SEQUENCE | HOLD
     seqTime: 0,
     lastTs: 0,
     shake: 0,
     flashAlpha: 0,
+    crowdExcitement: 0, // 0 calm .. 1 cheering wildly
     particles: [],
     floatingTexts: [],
-    vfxEffects: [],
+    weaponVfx: [],
+    armorVfx: [],
+    afterimages: [],
     fired: {},
     round: null,
     onSequenceDone: null,
 
     player: {
       slug: "knight",
+      armor: "Suit of Armor",
+      weapon: "sword",
       x: PLAYER_HOME_X,
       y: FLOOR_Y,
       frame: 0,
@@ -261,6 +332,8 @@
     },
     opponent: {
       slug: null,
+      armor: "Leather Tunic",
+      weapon: "bow",
       x: OPP_HOME_X,
       y: FLOOR_Y,
       frame: 0,
@@ -275,15 +348,22 @@
       this.seqTime = 0;
       this.shake = 0;
       this.flashAlpha = 0;
+      this.crowdExcitement = 0;
       this.particles = [];
       this.floatingTexts = [];
-      this.vfxEffects = [];
+      this.weaponVfx = [];
+      this.armorVfx = [];
+      this.afterimages = [];
       this.fired = {};
       this.round = null;
       this.onSequenceDone = null;
 
+      const slug = previewSlug || hoveredSlug || "knight";
+      const sig = getSignatureLoadout(slug);
       this.player = {
-        slug: previewSlug || hoveredSlug || "knight",
+        slug,
+        armor: sig.armor,
+        weapon: sig.weapon,
         x: PLAYER_HOME_X,
         y: FLOOR_Y,
         frame: 0,
@@ -294,6 +374,8 @@
       };
       this.opponent = {
         slug: null,
+        armor: "Leather Tunic",
+        weapon: "bow",
         x: OPP_HOME_X,
         y: FLOOR_Y,
         frame: 0,
@@ -304,6 +386,13 @@
       };
     },
 
+    setPreviewFighter(slug) {
+      const sig = getSignatureLoadout(slug);
+      this.player.slug = slug;
+      this.player.armor = sig.armor;
+      this.player.weapon = sig.weapon;
+    },
+
     startBattleSequence(round, onDone) {
       this.round = round;
       this.onSequenceDone = onDone;
@@ -312,13 +401,21 @@
       this.fired = {};
       this.particles = [];
       this.floatingTexts = [];
-      this.vfxEffects = [];
+      this.weaponVfx = [];
+      this.armorVfx = [];
+      this.afterimages = [];
       this.shake = 0;
       this.flashAlpha = 0;
+      this.crowdExcitement = 0.4;
+
+      const pSig = getSignatureLoadout(round.user.slug);
+      const oSig = getSignatureLoadout(round.opponent.slug);
 
       this.player = {
         slug: round.user.slug,
-        x: -120,
+        armor: pSig.armor,
+        weapon: pSig.weapon,
+        x: -100,
         y: FLOOR_Y,
         frame: 0,
         hitFlash: 0,
@@ -328,7 +425,9 @@
       };
       this.opponent = {
         slug: round.opponent.slug,
-        x: CANVAS_W + 120,
+        armor: oSig.armor,
+        weapon: oSig.weapon,
+        x: CANVAS_W + 100,
         y: FLOOR_Y,
         frame: 0,
         hitFlash: 0,
@@ -340,12 +439,18 @@
 
     skipSequence() {
       if (this.mode !== "SEQUENCE" || !this.round) return;
+      const r = this.round;
+      this.player.armor = r.user.armor;
+      this.player.weapon = r.user.weapon;
+      this.opponent.armor = r.opponent.armor;
+      this.opponent.weapon = r.opponent.weapon;
       this._applyFinalBattlePose();
       this.mode = "HOLD";
       this.shake = 0;
       this.flashAlpha = 0;
-      this.vfxEffects = [];
-      const r = this.round;
+      this.weaponVfx = [];
+      this.armorVfx = [];
+      this.afterimages = [];
       renderFighterHUD("player", r.user, true);
       renderFighterHUD("opponent", r.opponent, true);
       const done = this.onSequenceDone;
@@ -361,23 +466,28 @@
       this.opponent.hitFlash = 0;
       this.player.auraColor = null;
       this.opponent.auraColor = null;
-      this.vfxEffects = [];
+      this.weaponVfx = [];
+      this.armorVfx = [];
+      this.afterimages = [];
 
       if (finalOutcome === "win") {
         this.player.frame = 3;
         this.opponent.frame = 2;
-        this.player.auraColor = "#4ade80";
-        this._spawnConfetti(PLAYER_HOME_X, FLOOR_Y - 120, 42);
+        this.player.auraColor = "#73cd4b";
+        this.crowdExcitement = 1;
+        this._spawnConfetti(PLAYER_HOME_X, FLOOR_Y - 120, 38);
       } else if (finalOutcome === "lose") {
         this.player.frame = 2;
         this.opponent.frame = 3;
-        this.opponent.auraColor = "#e94560";
-        this._spawnConfetti(OPP_HOME_X, FLOOR_Y - 120, 32);
+        this.opponent.auraColor = "#e84152";
+        this.crowdExcitement = 0.8;
+        this._spawnConfetti(OPP_HOME_X, FLOOR_Y - 120, 28);
       } else {
         this.player.frame = 0;
         this.opponent.frame = 0;
-        this.player.auraColor = "#60a5fa";
-        this.opponent.auraColor = "#60a5fa";
+        this.player.auraColor = "#5ce8ff";
+        this.opponent.auraColor = "#5ce8ff";
+        this.crowdExcitement = 0.5;
       }
     },
 
@@ -390,61 +500,64 @@
       if (outcome === "win") {
         this.player.frame = 3;
         this.opponent.frame = 2;
-        this.player.auraColor = "#4ade80";
+        this.player.auraColor = "#73cd4b";
         this.opponent.auraColor = null;
+        this.crowdExcitement = 1;
       } else if (outcome === "lose") {
         this.player.frame = 2;
         this.opponent.frame = 3;
         this.player.auraColor = null;
-        this.opponent.auraColor = "#e94560";
+        this.opponent.auraColor = "#e84152";
+        this.crowdExcitement = 0.8;
       } else {
         this.player.frame = 0;
         this.opponent.frame = 0;
-        this.player.auraColor = "#60a5fa";
-        this.opponent.auraColor = "#60a5fa";
+        this.player.auraColor = "#5ce8ff";
+        this.opponent.auraColor = "#5ce8ff";
+        this.crowdExcitement = 0.5;
       }
     },
 
-    _spawnSparks(x, y, color, count = 18) {
+    _spawnSparks(x, y, color, count = 16) {
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-        const speed = 110 + Math.random() * 240;
+        const speed = 100 + Math.random() * 220;
         this.particles.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed - 60,
-          size: 4 + Math.floor(Math.random() * 5),
+          blocks: i % 3 === 0 ? 2 : 1, // 5px or 10px chunky pixel blocks!
           color: i % 3 === 0 ? "#ffffff" : color,
-          life: 0.4 + Math.random() * 0.3,
-          maxLife: 0.7,
-          gravity: 480,
+          life: 0.4 + Math.random() * 0.28,
+          maxLife: 0.68,
+          gravity: 460,
         });
       }
     },
 
-    _spawnConfetti(x, y, count = 30) {
-      const palette = ["#f6c453", "#4ade80", "#e94560", "#60a5fa", "#fef08a", "#ffffff"];
+    _spawnConfetti(x, y, count = 28) {
+      const palette = ["#ffd24c", "#73cd4b", "#e84152", "#5ce8ff", "#fff299", "#ffffff"];
       for (let i = 0; i < count; i++) {
         this.particles.push({
           x: x + (Math.random() - 0.5) * 140,
-          y: y + (Math.random() - 0.5) * 40,
-          vx: (Math.random() - 0.5) * 200,
-          vy: -140 - Math.random() * 220,
-          size: 6 + Math.floor(Math.random() * 4),
+          y: y + (Math.random() - 0.5) * 35,
+          vx: (Math.random() - 0.5) * 190,
+          vy: -130 - Math.random() * 210,
+          blocks: i % 2 === 0 ? 2 : 1,
           color: palette[i % palette.length],
-          life: 1.1 + Math.random() * 0.6,
-          maxLife: 1.7,
+          life: 1.0 + Math.random() * 0.6,
+          maxLife: 1.6,
           gravity: 340,
         });
       }
     },
 
-    _spawnFloatingText(x, y, text, color = "#f6c453", size = 18) {
+    _spawnFloatingText(x, y, text, color = "#ffd24c", size = 16) {
       this.floatingTexts.push({
         x,
         y,
-        vy: -58,
+        vy: -52,
         text,
         color,
         size,
@@ -453,19 +566,71 @@
       });
     },
 
-    _spawnClassVfx(slug, fromX, toX, y) {
+    _spawnWeaponVfx(weapon, fromX, toX, y) {
       const dir = toX >= fromX ? 1 : -1;
-      const color = CLASS_COLORS[slug] || "#f6c453";
-      this.vfxEffects.push({
-        slug,
+      this.weaponVfx.push({
+        weapon,
         fromX,
         toX,
         y,
         dir,
-        color,
+        color: WEAPON_COLORS[weapon] || "#ffd24c",
         t: 0,
-        duration: 0.42,
+        duration: 0.44,
       });
+    },
+
+    _spawnArmorVfx(armor, x, y, flipX, fighter) {
+      this.armorVfx.push({
+        armor,
+        x,
+        y,
+        flipX,
+        t: 0,
+        duration: 0.65,
+      });
+
+      // Special shadow-clone afterimages for Hooded Cloak!
+      if (armor === "Hooded Cloak") {
+        const dir = flipX ? 1 : -1;
+        for (let i = 1; i <= 2; i++) {
+          this.afterimages.push({
+            slug: fighter.slug,
+            armor: fighter.armor,
+            weapon: fighter.weapon,
+            frame: 2,
+            flipX,
+            x: x + dir * (i * 25),
+            y: FLOOR_Y,
+            life: 0.55 - i * 0.1,
+            maxLife: 0.55,
+          });
+        }
+      }
+      // Rising metallic sparks for Suit of Armor shield clang
+      if (armor === "Suit of Armor") {
+        this._spawnSparks(x + (flipX ? -25 : 25), y - 5, "#ffd24c", 14);
+      }
+      // Earthy dust puff for Leather Tunic
+      if (armor === "Leather Tunic") {
+        for (let i = 0; i < 8; i++) {
+          this.particles.push({
+            x: x + (Math.random() - 0.5) * 70,
+            y: FLOOR_Y - 10,
+            vx: (Math.random() - 0.5) * 90,
+            vy: -40 - Math.random() * 55,
+            blocks: 2,
+            color: i % 2 === 0 ? "#c8844c" : "#f2c86f",
+            life: 0.45,
+            maxLife: 0.45,
+            gravity: 60,
+          });
+        }
+      }
+      // Blinding golden comic glints shooting off Nudity censor bar!
+      if (armor === "Nudity") {
+        this._spawnSparks(x, FLOOR_Y - 40, "#fff299", 18);
+      }
     },
 
     _fireOnce(key, fn) {
@@ -483,109 +648,130 @@
       const mode = r.battle.mode;
 
       // Timeline:
-      // 0.00 - 0.80: ENTRANCE + rapid gear roll
-      // 0.80 - 2.05: STARE DOWN
-      // 2.05 - 3.55: BATTLE CLASH (lunge + VFX + impact + stat popup)
-      // 3.55 - 4.45: OUTCOME pose
+      // 0.00 - 1.05: ENTRANCE + LIVE ON-SPRITE GEAR ROLL CYCLING
+      // 1.05 - 2.25: STARE DOWN
+      // 2.25 - 3.85: WEAPON-DRIVEN ATTACK + ARMOR-DRIVEN DEFENSE CLASH
+      // 3.85 - 4.70: OUTCOME POSE
 
-      if (t < 0.8) {
+      if (t < 1.05) {
         const p = Math.min(1, t / 0.72);
         const ease = 1 - Math.pow(1 - p, 3);
-        this.player.x = -120 + (PLAYER_HOME_X + 120) * ease;
-        this.opponent.x = CANVAS_W + 120 + (OPP_HOME_X - CANVAS_W - 120) * ease;
+        const hop = Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p) * 20;
+        this.player.x = -100 + (PLAYER_HOME_X + 100) * ease;
+        this.opponent.x = CANVAS_W + 100 + (OPP_HOME_X - CANVAS_W - 100) * ease;
+        this.player.y = FLOOR_Y - hop;
+        this.opponent.y = FLOOR_Y - hop;
         this.player.frame = 0;
         this.opponent.frame = 0;
 
         this._fireOnce("enter_start", () => {
           setBanner("ROLLING GEAR...", "");
-          setNarrator("Rolling random weapons and armor for both fighters...", "GEAR ROLL");
+          setNarrator("Rolling random weapons and armor right onto your fighters!", "GEAR ROLL");
         });
 
-        // Tick gear roll visually every ~75ms
-        const tickBucket = Math.floor(t / 0.08);
+        // Cycle ACTUAL SPRITE ARMOR & WEAPON layers rapidly every ~85ms!
+        const tickBucket = Math.floor(t / 0.085);
         this._fireOnce(`gear_${tickBucket}`, () => {
-          if (t < 0.65) {
+          if (t < 0.8) {
             sfx.gearTick();
-            renderFighterHUD(
-              "player",
-              {
-                ...r.user,
-                weapon: ALL_GEAR_WEAPONS[Math.floor(Math.random() * ALL_GEAR_WEAPONS.length)],
-                armor: ALL_GEAR_ARMORS[Math.floor(Math.random() * ALL_GEAR_ARMORS.length)],
-              },
-              false
-            );
-            renderFighterHUD(
-              "opponent",
-              {
-                ...r.opponent,
-                weapon: ALL_GEAR_WEAPONS[Math.floor(Math.random() * ALL_GEAR_WEAPONS.length)],
-                armor: ALL_GEAR_ARMORS[Math.floor(Math.random() * ALL_GEAR_ARMORS.length)],
-              },
-              false
-            );
+            const pw = ALL_GEAR_WEAPONS[Math.floor(Math.random() * ALL_GEAR_WEAPONS.length)];
+            const pa = ALL_GEAR_ARMORS[Math.floor(Math.random() * ALL_GEAR_ARMORS.length)];
+            const ow = ALL_GEAR_WEAPONS[Math.floor(Math.random() * ALL_GEAR_WEAPONS.length)];
+            const oa = ALL_GEAR_ARMORS[Math.floor(Math.random() * ALL_GEAR_ARMORS.length)];
+
+            // Live on-sprite swap!
+            this.player.weapon = pw;
+            this.player.armor = pa;
+            this.opponent.weapon = ow;
+            this.opponent.armor = oa;
+
+            renderFighterHUD("player", { ...r.user, weapon: pw, armor: pa }, false);
+            renderFighterHUD("opponent", { ...r.opponent, weapon: ow, armor: oa }, false);
+          } else {
+            // Snap & lock actual rolled gear right before Stare Down!
+            this.player.weapon = r.user.weapon;
+            this.player.armor = r.user.armor;
+            this.opponent.weapon = r.opponent.weapon;
+            this.opponent.armor = r.opponent.armor;
+            this.player.y = FLOOR_Y;
+            this.opponent.y = FLOOR_Y;
+            renderFighterHUD("player", r.user, true);
+            renderFighterHUD("opponent", r.opponent, true);
+
+            if (r.user.has_weapon_bonus || r.user.has_armor_bonus) {
+              sfx.gearMatch();
+              this._spawnSparks(PLAYER_HOME_X, FLOOR_Y - 85, "#ffd24c", 16);
+              this._spawnFloatingText(PLAYER_HOME_X, FLOOR_Y - 195, "+3 MATCH!", "#ffd24c", 15);
+            }
+            if (r.opponent.has_weapon_bonus || r.opponent.has_armor_bonus) {
+              this._spawnSparks(OPP_HOME_X, FLOOR_Y - 85, "#ffd24c", 16);
+              this._spawnFloatingText(OPP_HOME_X, FLOOR_Y - 195, "+3 MATCH!", "#ffd24c", 15);
+            }
           }
         });
-      } else if (t < 2.05) {
-        this.player.x = PLAYER_HOME_X;
-        this.opponent.x = OPP_HOME_X;
-        this._fireOnce("gear_lock", () => {
+      } else if (t < 2.25) {
+        this.player.y = FLOOR_Y;
+        this.opponent.y = FLOOR_Y;
+        this._fireOnce("stare_start", () => {
+          this.player.weapon = r.user.weapon;
+          this.player.armor = r.user.armor;
+          this.opponent.weapon = r.opponent.weapon;
+          this.opponent.armor = r.opponent.armor;
           renderFighterHUD("player", r.user, true);
           renderFighterHUD("opponent", r.opponent, true);
-          if (r.user.has_weapon_bonus || r.user.has_armor_bonus) {
-            sfx.gearMatch();
-          }
           sfx.stareDown(sd);
+          this.crowdExcitement = 0.7;
 
           if (sd === "win") {
-            this.player.auraColor = "#f6c453";
+            this.player.auraColor = "#ffd24c";
             setBanner("TYPE ADVANTAGE!", "win");
           } else if (sd === "lose") {
-            this.opponent.auraColor = "#e94560";
+            this.opponent.auraColor = "#e84152";
             setBanner("TYPE DISADVANTAGE!", "lose");
           } else {
-            this.player.auraColor = "#60a5fa";
-            this.opponent.auraColor = "#60a5fa";
+            this.player.auraColor = "#5ce8ff";
+            this.opponent.auraColor = "#5ce8ff";
             setBanner("STARE DOWN: DRAW!", "draw");
           }
           setNarrator(r.stare_down.summary, "STARE DOWN");
-          this.flashAlpha = 0.28;
+          this.flashAlpha = 0.22;
         });
 
-        // Dramatic lean-in during stare down
-        const lean = Math.sin(Math.min(1, (t - 0.8) / 0.5) * Math.PI) * 18;
+        const lean = Math.sin(Math.min(1, (t - 1.05) / 0.5) * Math.PI) * 20;
         this.player.x = PLAYER_HOME_X + lean;
         this.opponent.x = OPP_HOME_X - lean;
-      } else if (t < 3.55) {
-        const local = t - 2.05; // 0 .. 1.50
+      } else if (t < 3.85) {
+        const local = t - 2.25; // 0 .. 1.60
         this._fireOnce("clash_start", () => {
           setBanner("CLASH!", "");
           setNarrator(r.battle.summary, "BATTLE");
-          const attackerSlug =
-            mode === "opponent_attack" ? r.opponent.slug : r.user.slug;
-          sfx.attack(attackerSlug);
+          this.crowdExcitement = 1;
+
+          // 100% WEAPON-DRIVEN ATTACK VFX & SFX!
           if (mode === "total_power") {
-            this._spawnClassVfx(r.user.slug, PLAYER_HOME_X + 60, CANVAS_W / 2, FLOOR_Y - 105);
-            this._spawnClassVfx(r.opponent.slug, OPP_HOME_X - 60, CANVAS_W / 2, FLOOR_Y - 105);
+            sfx.attack(r.user.weapon);
+            this._spawnWeaponVfx(r.user.weapon, PLAYER_HOME_X + 55, CANVAS_W / 2, FLOOR_Y - 75);
+            this._spawnWeaponVfx(r.opponent.weapon, OPP_HOME_X - 55, CANVAS_W / 2, FLOOR_Y - 75);
           } else if (mode === "user_attack") {
-            this._spawnClassVfx(r.user.slug, PLAYER_HOME_X + 60, OPP_HOME_X - 30, FLOOR_Y - 105);
+            sfx.attack(r.user.weapon);
+            this._spawnWeaponVfx(r.user.weapon, PLAYER_HOME_X + 55, OPP_HOME_X - 25, FLOOR_Y - 75);
           } else {
-            this._spawnClassVfx(r.opponent.slug, OPP_HOME_X - 60, PLAYER_HOME_X + 30, FLOOR_Y - 105);
+            sfx.attack(r.opponent.weapon);
+            this._spawnWeaponVfx(r.opponent.weapon, OPP_HOME_X - 55, PLAYER_HOME_X + 25, FLOOR_Y - 75);
           }
         });
 
-        // Phase 2a: Lunge (0 .. 0.45)
         if (local < 0.45) {
           const p = local / 0.45;
           const lunge = Math.sin(p * Math.PI);
           if (mode === "user_attack") {
             this.player.frame = 1;
-            this.player.x = PLAYER_HOME_X + lunge * 195;
+            this.player.x = PLAYER_HOME_X + lunge * 190;
             this.opponent.x = OPP_HOME_X;
             this.opponent.frame = 0;
           } else if (mode === "opponent_attack") {
             this.opponent.frame = 1;
-            this.opponent.x = OPP_HOME_X - lunge * 195;
+            this.opponent.x = OPP_HOME_X - lunge * 190;
             this.player.x = PLAYER_HOME_X;
             this.player.frame = 0;
           } else {
@@ -595,11 +781,28 @@
             this.opponent.x = OPP_HOME_X - lunge * 145;
           }
         } else {
-          // Phase 2b: Impact + knockback + stat popups
           this._fireOnce("clash_impact", () => {
             sfx.hit();
-            this.shake = 14;
-            this.flashAlpha = 0.45;
+            this.shake = 12;
+            this.flashAlpha = 0.35;
+
+            // ARMOR-DRIVEN DEFENSE VFX & SFX!
+            if (mode === "user_attack") {
+              sfx.armorDefend(r.opponent.armor);
+              this._spawnArmorVfx(r.opponent.armor, OPP_HOME_X, FLOOR_Y - 75, true, this.opponent);
+              this.opponent.hitFlash = 0.25;
+            } else if (mode === "opponent_attack") {
+              sfx.armorDefend(r.user.armor);
+              this._spawnArmorVfx(r.user.armor, PLAYER_HOME_X, FLOOR_Y - 75, false, this.player);
+              this.player.hitFlash = 0.25;
+            } else {
+              sfx.armorDefend(r.user.armor);
+              this._spawnArmorVfx(r.user.armor, PLAYER_HOME_X, FLOOR_Y - 75, false, this.player);
+              this._spawnArmorVfx(r.opponent.armor, OPP_HOME_X, FLOOR_Y - 75, true, this.opponent);
+              this.player.hitFlash = 0.22;
+              this.opponent.hitFlash = 0.22;
+            }
+
             const impactX =
               mode === "user_attack"
                 ? OPP_HOME_X - 20
@@ -607,33 +810,22 @@
                 ? PLAYER_HOME_X + 20
                 : CANVAS_W / 2;
             const sparkColor =
-              bt === "win" ? "#4ade80" : bt === "lose" ? "#e94560" : "#60a5fa";
-            this._spawnSparks(impactX, FLOOR_Y - 105, sparkColor, 26);
+              bt === "win" ? "#73cd4b" : bt === "lose" ? "#e84152" : "#5ce8ff";
+            this._spawnSparks(impactX, FLOOR_Y - 75, sparkColor, 20);
 
-            // Flash + knockback on defender(s)
-            if (mode === "user_attack") {
-              this.opponent.hitFlash = 0.25;
-            } else if (mode === "opponent_attack") {
-              this.player.hitFlash = 0.25;
-            } else {
-              this.player.hitFlash = 0.22;
-              this.opponent.hitFlash = 0.22;
-            }
-
-            // Stat comparison callouts
             this._spawnFloatingText(
               PLAYER_HOME_X,
-              FLOOR_Y - 210,
+              FLOOR_Y - 190,
               `${r.battle.user_stat_label} ${r.battle.user_stat_value}`,
-              bt === "win" ? "#4ade80" : bt === "lose" ? "#e94560" : "#60a5fa",
-              16
+              bt === "win" ? "#73cd4b" : bt === "lose" ? "#e84152" : "#5ce8ff",
+              15
             );
             this._spawnFloatingText(
               OPP_HOME_X,
-              FLOOR_Y - 210,
+              FLOOR_Y - 190,
               `${r.battle.opponent_stat_label} ${r.battle.opponent_stat_value}`,
-              bt === "lose" ? "#4ade80" : bt === "win" ? "#e94560" : "#60a5fa",
-              16
+              bt === "lose" ? "#73cd4b" : bt === "win" ? "#e84152" : "#5ce8ff",
+              15
             );
           });
 
@@ -642,26 +834,26 @@
             this.player.frame = 1;
             this.opponent.frame = 2;
             this.player.x = PLAYER_HOME_X;
-            this.opponent.x = OPP_HOME_X + recoil * 48;
+            this.opponent.x = OPP_HOME_X + recoil * 45;
           } else if (bt === "lose") {
             this.player.frame = 2;
             this.opponent.frame = 1;
-            this.player.x = PLAYER_HOME_X - recoil * 48;
+            this.player.x = PLAYER_HOME_X - recoil * 45;
             this.opponent.x = OPP_HOME_X;
           } else {
             this.player.frame = 2;
             this.opponent.frame = 2;
-            this.player.x = PLAYER_HOME_X - recoil * 34;
-            this.opponent.x = OPP_HOME_X + recoil * 34;
+            this.player.x = PLAYER_HOME_X - recoil * 30;
+            this.opponent.x = OPP_HOME_X + recoil * 30;
           }
         }
-      } else if (t < 4.45) {
+      } else if (t < 4.7) {
         this._fireOnce("outcome_pose", () => {
           this._applyFinalBattlePose();
           if (bt === "win") {
             setBanner("VICTORY!", "win");
             sfx.victory();
-            this._spawnConfetti(PLAYER_HOME_X, FLOOR_Y - 130, 44);
+            this._spawnConfetti(PLAYER_HOME_X, FLOOR_Y - 120, 38);
           } else if (bt === "lose") {
             setBanner("DEFEATED... HOLY GRAIL!", "lose");
             sfx.defeat();
@@ -683,17 +875,17 @@
         this._updateSequence(dt);
       }
 
-      // Gentle idle breathing bob
-      this.player.bobOffset = Math.sin(nowSec * 3.6) * (this.player.frame === 3 ? 7 : 3);
-      this.opponent.bobOffset = Math.sin(nowSec * 3.6 + 1.2) * (this.opponent.frame === 3 ? 7 : 3);
+      // Snappy chunky pixel breathing bob (steps in exact 5px units!)
+      const bobWave = Math.sin(nowSec * 4.2);
+      this.player.bobOffset = this.player.frame === 3 ? (bobWave > 0 ? -PX * 2 : 0) : (bobWave > 0.35 ? -PX : 0);
+      const oWave = Math.sin(nowSec * 4.2 + 1.4);
+      this.opponent.bobOffset = this.opponent.frame === 3 ? (oWave > 0 ? -PX * 2 : 0) : (oWave > 0.35 ? -PX : 0);
 
-      // Decay screen shake & hit flashes
-      this.shake = Math.max(0, this.shake - dt * 38);
-      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.6);
+      this.shake = Math.max(0, this.shake - dt * 36);
+      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.8);
       this.player.hitFlash = Math.max(0, this.player.hitFlash - dt);
       this.opponent.hitFlash = Math.max(0, this.opponent.hitFlash - dt);
 
-      // Update particles
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.life -= dt;
@@ -706,14 +898,23 @@
         p.y += p.vy * dt;
       }
 
-      // Update VFX
-      for (let i = this.vfxEffects.length - 1; i >= 0; i--) {
-        const v = this.vfxEffects[i];
+      for (let i = this.weaponVfx.length - 1; i >= 0; i--) {
+        const v = this.weaponVfx[i];
         v.t += dt;
-        if (v.t >= v.duration) this.vfxEffects.splice(i, 1);
+        if (v.t >= v.duration) this.weaponVfx.splice(i, 1);
       }
 
-      // Update floating texts
+      for (let i = this.armorVfx.length - 1; i >= 0; i--) {
+        const v = this.armorVfx[i];
+        v.t += dt;
+        if (v.t >= v.duration) this.armorVfx.splice(i, 1);
+      }
+
+      for (let i = this.afterimages.length - 1; i >= 0; i--) {
+        this.afterimages[i].life -= dt;
+        if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+      }
+
       for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
         const f = this.floatingTexts[i];
         f.life -= dt;
@@ -726,274 +927,317 @@
       }
     },
 
-    _drawFighter(fighter, flipX) {
-      if (!fighter.visible || !fighter.slug) return;
-      const sheet = images.warriors[fighter.slug];
-      const bob = fighter.frame === 3 ? -Math.abs(fighter.bobOffset) * 1.8 : fighter.bobOffset;
-      const cx = Math.round(fighter.x);
-      const baseY = Math.round(fighter.y + bob);
+    _composePaperDoll(slug, armor, weapon, frame) {
+      spriteCtx.clearRect(0, 0, SPRITE_GRID, SPRITE_GRID);
+      const hi = HEAD_INDEX[slug] ?? 0;
+      const ai = ARMOR_INDEX[armor] ?? 0;
+      const wi = WEAPON_INDEX[weapon] ?? 0;
+      const sy = frame * SPRITE_GRID;
 
-      // Ground contact shadow
-      ctx.save();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
-      ctx.beginPath();
-      ctx.ellipse(cx, FLOOR_Y - 4, 52, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Aura ring behind fighter
-      if (fighter.auraColor) {
-        ctx.save();
-        ctx.globalAlpha = 0.28 + Math.sin(performance.now() * 0.008) * 0.08;
-        ctx.fillStyle = fighter.auraColor;
-        ctx.beginPath();
-        ctx.ellipse(cx, baseY - 96, 68, 92, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      if (images.armorsBack) {
+        spriteCtx.drawImage(images.armorsBack, ai * SPRITE_GRID, sy, SPRITE_GRID, SPRITE_GRID, 0, 0, SPRITE_GRID, SPRITE_GRID);
       }
-
-      if (sheet) {
-        ctx.save();
-        ctx.translate(cx, baseY);
-        if (flipX) ctx.scale(-1, 1);
-        const sx = fighter.frame * FRAME_SIZE;
-        ctx.drawImage(
-          sheet,
-          sx,
-          0,
-          FRAME_SIZE,
-          FRAME_SIZE,
-          -DRAW_SIZE / 2,
-          -DRAW_SIZE,
-          DRAW_SIZE,
-          DRAW_SIZE
-        );
-
-        // White silhouette hit-flash using offscreen canvas (never covers bounding box)
-        if (fighter.hitFlash > 0) {
-          flashCtx.clearRect(0, 0, FRAME_SIZE, FRAME_SIZE);
-          flashCtx.globalCompositeOperation = "source-over";
-          flashCtx.drawImage(
-            sheet,
-            sx,
-            0,
-            FRAME_SIZE,
-            FRAME_SIZE,
-            0,
-            0,
-            FRAME_SIZE,
-            FRAME_SIZE
-          );
-          flashCtx.globalCompositeOperation = "source-in";
-          flashCtx.fillStyle = "#ffffff";
-          flashCtx.fillRect(0, 0, FRAME_SIZE, FRAME_SIZE);
-          flashCtx.globalCompositeOperation = "source-over";
-
-          ctx.globalAlpha = Math.min(0.82, fighter.hitFlash * 3.5);
-          ctx.drawImage(
-            flashCanvas,
-            0,
-            0,
-            FRAME_SIZE,
-            FRAME_SIZE,
-            -DRAW_SIZE / 2,
-            -DRAW_SIZE,
-            DRAW_SIZE,
-            DRAW_SIZE
-          );
-          ctx.globalAlpha = 1;
-        }
-        ctx.restore();
-
-        // Keep "CENSORED" readable (un-mirrored) when CPU is Naked Man
-        if (flipX && fighter.slug === "naked_man") {
-          const rect = NAKED_MAN_BAR_RECTS[fighter.frame];
-          if (rect) {
-            const [rx, ry, rw, rh] = rect;
-            const barW = rw * DRAW_SCALE;
-            const barH = rh * DRAW_SCALE;
-            const mirroredX = cx + (FRAME_SIZE / 2 - (rx + rw)) * DRAW_SCALE;
-            const barY = baseY - (FRAME_SIZE - ry) * DRAW_SCALE;
-            ctx.save();
-            ctx.fillStyle = "#000000";
-            ctx.fillRect(Math.round(mirroredX), Math.round(barY), Math.round(barW), Math.round(barH));
-            ctx.fillStyle = fighter.hitFlash > 0.08 ? "#fef08a" : "#ffffff";
-            ctx.font = 'bold 14px "VT323", monospace';
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.save();
-            ctx.translate(mirroredX + barW / 2, barY + barH / 2 + 1);
-            ctx.scale(0.86, 1.4);
-            ctx.fillText("CENSORED", 0, 0);
-            ctx.restore();
-            ctx.restore();
-          }
-        }
+      if (images.armorsFront) {
+        spriteCtx.drawImage(images.armorsFront, ai * SPRITE_GRID, sy, SPRITE_GRID, SPRITE_GRID, 0, 0, SPRITE_GRID, SPRITE_GRID);
+      }
+      if (images.heads) {
+        spriteCtx.drawImage(images.heads, hi * SPRITE_GRID, sy, SPRITE_GRID, SPRITE_GRID, 0, 0, SPRITE_GRID, SPRITE_GRID);
+      }
+      if (images.weapons) {
+        spriteCtx.drawImage(images.weapons, wi * SPRITE_GRID, sy, SPRITE_GRID, SPRITE_GRID, 0, 0, SPRITE_GRID, SPRITE_GRID);
       }
     },
 
-    _drawVfx(v) {
-      const p = Math.min(1, v.t / v.duration);
-      const x = v.fromX + (v.toX - v.fromX) * p;
-      const y = v.y;
-      ctx.save();
-      ctx.translate(x, y);
-      if (v.dir < 0) ctx.scale(-1, 1);
-
-      if (v.slug === "knight") {
-        // Silver crescent slash arc
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 10 * (1 - p * 0.5);
-        ctx.beginPath();
-        ctx.arc(0, 0, 44, -Math.PI * 0.45, Math.PI * 0.45);
-        ctx.stroke();
-        ctx.strokeStyle = "#f6c453";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(6, 0, 48, -Math.PI * 0.4, Math.PI * 0.4);
-        ctx.stroke();
-      } else if (v.slug === "ranger") {
-        // Speeding pixel arrow
-        ctx.fillStyle = "#d9a066";
-        ctx.fillRect(-34, -3, 60, 6);
-        ctx.fillStyle = "#f8fafc";
-        ctx.fillRect(24, -7, 14, 14);
-        ctx.fillStyle = "#4ade80";
-        ctx.fillRect(-40, -9, 12, 6);
-        ctx.fillRect(-40, 3, 12, 6);
-      } else if (v.slug === "wizard") {
-        // Glowing arcane bolt
-        ctx.fillStyle = "rgba(56, 189, 248, 0.5)";
-        ctx.fillRect(-26, -20, 44, 40);
-        ctx.fillStyle = "#e0f2fe";
-        ctx.fillRect(-14, -10, 26, 20);
-        ctx.fillStyle = "#fef08a";
-        ctx.fillRect(-6, -28, 8, 8);
-        ctx.fillRect(-28, 12, 8, 8);
-      } else if (v.slug === "bard") {
-        // Pixel music notes
-        ctx.fillStyle = "#f472b6";
-        ctx.fillRect(-12, -16, 10, 24);
-        ctx.fillRect(-20, 4, 14, 10);
-        ctx.fillRect(-2, -16, 18, 6);
-        ctx.fillStyle = "#f6c453";
-        ctx.fillRect(14, -28, 8, 20);
-        ctx.fillRect(8, -12, 12, 8);
-      } else if (v.slug === "rogue") {
-        // Crimson X-slash
-        ctx.strokeStyle = "#e94560";
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.moveTo(-28, -28);
-        ctx.lineTo(28, 28);
-        ctx.moveTo(28, -28);
-        ctx.lineTo(-28, 28);
-        ctx.stroke();
-      } else if (v.slug === "psychic") {
-        // Expanding psi rings
-        const r1 = 18 + p * 54;
-        ctx.strokeStyle = "#c084fc";
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(0, 0, r1, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = "#67e8f9";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(0, 0, r1 * 0.65, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        // Naked Man comic POW starburst!
-        ctx.fillStyle = "#f6c453";
-        ctx.beginPath();
-        for (let i = 0; i < 12; i++) {
-          const rad = i % 2 === 0 ? 42 : 20;
-          const a = (i * Math.PI) / 6 + p * 2.5;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+    _drawAnimatedColosseumExtras(nowSec) {
+      // 1. Cheering chunky pixel crowd in recessed dark tiers!
+      const speed = 3.5 + this.crowdExcitement * 7.5;
+      for (const s of CROWD_SPECTATORS) {
+        const wave = Math.sin(nowSec * speed + s.phase);
+        const hop = wave > (this.crowdExcitement > 0.6 ? 0.0 : 0.65) ? -1 : 0;
+        const y = s.ly + hop;
+        // Head + shirt
+        fillLogicalRect(s.lx, y - 2, 2, 2, s.skin);
+        fillLogicalRect(s.lx - 1, y, 4, 3, s.shirt);
+        if (hop < 0 && this.crowdExcitement > 0.6) {
+          // Raised cheering pixel arms!
+          fillLogicalRect(s.lx - 1, y - 2, 1, 2, s.skin);
+          fillLogicalRect(s.lx + 2, y - 2, 1, 2, s.skin);
         }
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#111827";
-        ctx.font = 'bold 12px "Press Start 2P", monospace';
+      }
+
+      // 2. Animated flickering pixel torches atop the 6 stone brackets!
+      const flickFrame = Math.floor(nowSec * 9) % 3;
+      TORCH_XS.forEach((tx, idx) => {
+        const f = (flickFrame + idx) % 3;
+        fillLogicalRect(tx - 1, 49, 5, 2, "#ff7828");
+        fillLogicalRect(tx, 47 + (f === 1 ? 1 : 0), 3, 3, "#ff9e2c");
+        fillLogicalRect(tx + 1, 46 + (f === 2 ? 1 : 0), 1, 2, "#ffe65c");
+        fillLogicalRect(tx + 1, 49, 1, 1, "#ffffff");
+        // Tiny drifting pixel ember
+        const emberY = 44 - ((Math.floor(nowSec * 6) + idx * 2) % 5);
+        const emberX = tx + ((Math.floor(nowSec * 4) + idx) % 3);
+        fillLogicalRect(emberX, emberY, 1, 1, "#ffd24c");
+      });
+    },
+
+    _drawFighter(fighter, flipX, alphaOverride = 1) {
+      if (!fighter.visible || !fighter.slug) return;
+      const cx = snapPx(fighter.x);
+      const baseY = snapPx(fighter.y + (fighter.bobOffset || 0));
+
+      // Chunky pixel-grid contact shadow on the sandy floor
+      if (alphaOverride === 1) {
+        const shadowW = 18;
+        fillLogicalRect(cx / PX - shadowW / 2, FLOOR_Y / PX - 4, shadowW, 2, "rgba(35, 23, 18, 0.28)");
+        fillLogicalRect(cx / PX - (shadowW - 4) / 2, FLOOR_Y / PX - 5, shadowW - 4, 1, "rgba(35, 23, 18, 0.18)");
+      }
+
+      // Chunky stare-down / outcome aura ring
+      if (fighter.auraColor && alphaOverride === 1) {
+        const pulse = Math.sin(performance.now() * 0.009) > 0 ? 1 : 0;
+        const ax = Math.round(cx / PX) - 11 - pulse;
+        const ay = Math.round(baseY / PX) - 29 - pulse;
+        ctx.save();
+        ctx.globalAlpha = 0.24;
+        fillLogicalRect(ax, ay + 2, 22 + pulse * 2, 25 + pulse * 2, fighter.auraColor);
+        fillLogicalRect(ax + 2, ay, 18 + pulse * 2, 29 + pulse * 2, fighter.auraColor);
+        ctx.restore();
+      }
+
+      // Composite all 4 modular layers (armors_back -> armors_front -> head -> weapon)
+      this._composePaperDoll(fighter.slug, fighter.armor, fighter.weapon, fighter.frame);
+
+      ctx.save();
+      ctx.globalAlpha = alphaOverride;
+      ctx.translate(cx, baseY);
+      if (flipX) ctx.scale(-1, 1);
+
+      // Anchor logical center x=17 and foot baseline y=33 cleanly to (cx, baseY)!
+      const drawX = -17 * PX;
+      const drawY = -33 * PX;
+      ctx.drawImage(spriteCanvas, 0, 0, SPRITE_GRID, SPRITE_GRID, drawX, drawY, DRAW_SIZE, DRAW_SIZE);
+
+      // Crisp silhouette white hit-flash over the FULL composed paper doll!
+      if (fighter.hitFlash > 0 && alphaOverride === 1) {
+        flashCtx.clearRect(0, 0, SPRITE_GRID, SPRITE_GRID);
+        flashCtx.globalCompositeOperation = "source-over";
+        flashCtx.drawImage(spriteCanvas, 0, 0);
+        flashCtx.globalCompositeOperation = "source-in";
+        flashCtx.fillStyle = "#ffffff";
+        flashCtx.fillRect(0, 0, SPRITE_GRID, SPRITE_GRID);
+        flashCtx.globalCompositeOperation = "source-over";
+
+        ctx.globalAlpha = Math.min(0.85, fighter.hitFlash * 3.8);
+        ctx.drawImage(flashCanvas, 0, 0, SPRITE_GRID, SPRITE_GRID, drawX, drawY, DRAW_SIZE, DRAW_SIZE);
+      }
+      ctx.restore();
+
+      // Always draw crisp UN-MIRRORED "CENSORED" text over Nudity waist bar on BOTH sides!
+      if (fighter.armor === "Nudity" && alphaOverride === 1) {
+        const [bdx, bdy] = BODY_OFFSETS[fighter.frame] || [0, 0];
+        const barLx = 9 + bdx;   // logical x in 36x36 tile (bx - 3 where bx = 12 + bdx)
+        const barLy = 24 + bdy;  // logical y in 36x36 tile (by + 6 where by = 18 + bdy)
+        const barW = 16 * PX;    // 80px
+        const barH = 5 * PX;     // 25px
+        const screenX = flipX
+          ? cx + (17 - (barLx + 16)) * PX
+          : cx + (barLx - 17) * PX;
+        const screenY = baseY + (barLy - 33) * PX;
+
+        ctx.save();
+        ctx.fillStyle = "#111116";
+        ctx.fillRect(screenX, screenY, barW, barH);
+        ctx.fillStyle = fighter.hitFlash > 0.08 ? "#fff299" : "#ffffff";
+        ctx.font = 'bold 9px "Press Start 2P", monospace';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("POW!", 0, 0);
+        ctx.fillText("CENSORED", screenX + barW / 2, screenY + barH / 2 + 1);
+        ctx.restore();
       }
+    },
 
+    _drawWeaponVfx(v) {
+      const p = Math.min(1, v.t / v.duration);
+      const x = snapPx(v.fromX + (v.toX - v.fromX) * p) / PX;
+      const y = snapPx(v.y) / PX;
+      const d = v.dir;
+
+      ctx.save();
+      if (v.weapon === "sword") {
+        // Chunky crescent blade wave
+        fillLogicalRect(x + d * 2, y - 6, 2, 12, "#ffffff");
+        fillLogicalRect(x, y - 8, 2, 3, "#ffd24c");
+        fillLogicalRect(x, y + 5, 2, 3, "#ffd24c");
+        fillLogicalRect(x - d * 2, y - 5, 2, 10, "#96a6b8");
+      } else if (v.weapon === "bow") {
+        // Chunky pixel arrow flying straight!
+        fillLogicalRect(x - 5, y, 10, 1, "#c8844c");
+        fillLogicalRect(x + (d > 0 ? 4 : -6), y - 1, 2, 3, "#f0f6fc");
+        fillLogicalRect(x + (d > 0 ? -6 : 4), y - 1, 2, 1, "#e84152");
+        fillLogicalRect(x + (d > 0 ? -6 : 4), y + 1, 2, 1, "#e84152");
+      } else if (v.weapon === "magic wand") {
+        // Chunky cyan arcane bolt + yellow trailing stars
+        fillLogicalRect(x - 3, y - 3, 6, 6, "#5ce8ff");
+        fillLogicalRect(x - 2, y - 2, 4, 4, "#ffffff");
+        fillLogicalRect(x - d * 5, y - 4, 2, 2, "#fff299");
+        fillLogicalRect(x - d * 6, y + 2, 2, 2, "#5ce8ff");
+      } else if (v.weapon === "lute") {
+        // Chunky dancing music notes!
+        fillLogicalRect(x - 2, y - 4, 1, 6, "#ffd24c");
+        fillLogicalRect(x - 4, y + 1, 3, 2, "#ffd24c");
+        fillLogicalRect(x - 2, y - 4, 4, 1, "#fff299");
+        fillLogicalRect(x + 3, y - 6, 1, 6, "#e052b8");
+        fillLogicalRect(x + 1, y - 1, 3, 2, "#e052b8");
+      } else if (v.weapon === "dagger") {
+        // Crimson pixel X-slash!
+        for (let i = -4; i <= 4; i++) {
+          fillLogicalRect(x + i, y + i, 2, 2, "#e84152");
+          fillLogicalRect(x + i, y - i, 2, 2, "#ffffff");
+        }
+      } else if (v.weapon === "Crystal Ball") {
+        // Expanding chunky square/diamond psi ring
+        const r = Math.round(3 + p * 7);
+        fillLogicalRect(x - r, y - r, r * 2, 1, "#c98cff");
+        fillLogicalRect(x - r, y + r, r * 2, 1, "#c98cff");
+        fillLogicalRect(x - r, y - r, 1, r * 2, "#5ce8ff");
+        fillLogicalRect(x + r, y - r, 1, r * 2, "#5ce8ff");
+      } else {
+        // Empty Handed chunky golden "POW!" block starburst
+        fillLogicalRect(x - 5, y - 5, 10, 10, "#231712");
+        fillLogicalRect(x - 4, y - 4, 8, 8, "#ffd24c");
+        fillLogicalRect(x - 3, y - 3, 6, 6, "#fff299");
+        ctx.fillStyle = "#231712";
+        ctx.font = 'bold 11px "Press Start 2P", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("POW!", x * PX, y * PX);
+      }
       ctx.restore();
     },
 
-    render() {
+    _drawArmorVfx(v) {
+      const p = Math.min(1, v.t / v.duration);
+      const lx = Math.round(snapPx(v.x) / PX);
+      const ly = Math.round(snapPx(v.y) / PX);
+      const alpha = Math.max(0, 1 - p);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (v.armor === "Suit of Armor") {
+        // Bold silver & gold shield-clang barrier arc!
+        const sx = lx + (v.flipX ? -9 : 7);
+        fillLogicalRect(sx, ly - 10, 2, 18, "#ffffff");
+        fillLogicalRect(sx + (v.flipX ? -2 : 2), ly - 8, 2, 14, "#ffd24c");
+      } else if (v.armor === "Magic Robes") {
+        // Chunky cyan arcane ward dome!
+        const r = 11 + Math.round(p * 3);
+        fillLogicalRect(lx - r, ly - 12, 2, 24, "#5ce8ff");
+        fillLogicalRect(lx + r - 2, ly - 12, 2, 24, "#5ce8ff");
+        fillLogicalRect(lx - r + 2, ly - 14, (r - 2) * 2, 2, "#c9fbff");
+        fillLogicalRect(lx - r + 2, ly + 12, (r - 2) * 2, 2, "#1fb5d9");
+      } else if (v.armor === "Fine Clothes") {
+        // Glittering gold/white pixel diamond sparkles!
+        const off = Math.round(p * 8);
+        [
+          [lx - 8 - off, ly - 10],
+          [lx + 8 + off, ly - 8],
+          [lx - 6, ly + 8 + off],
+          [lx + 7, ly + 6 + off],
+        ].forEach(([sx, sy]) => {
+          fillLogicalRect(sx, sy - 1, 1, 3, "#fff299");
+          fillLogicalRect(sx - 1, sy, 3, 1, "#ffffff");
+        });
+      } else if (v.armor === "Clairvoyant Shawl") {
+        // Violet diamond mystic barrier!
+        const r = 8 + Math.round(p * 8);
+        for (let i = 0; i <= r; i++) {
+          fillLogicalRect(lx + i, ly - (r - i), 1, 1, "#c98cff");
+          fillLogicalRect(lx - i, ly - (r - i), 1, 1, "#c98cff");
+          fillLogicalRect(lx + i, ly + (r - i), 1, 1, "#5ce8ff");
+          fillLogicalRect(lx - i, ly + (r - i), 1, 1, "#5ce8ff");
+        }
+      } else if (v.armor === "Nudity") {
+        // Hilarious blinding white/gold censor-bar glint crosses!
+        const gx = lx;
+        const gy = ly + 10;
+        const span = 5 + Math.round(p * 7);
+        fillLogicalRect(gx - span, gy, span * 2, 1, "#ffffff");
+        fillLogicalRect(gx, gy - span, 1, span * 2, "#fff299");
+      }
+      ctx.restore();
+    },
+
+    render(nowSec) {
       ctx.save();
       if (this.shake > 0.2) {
-        const sx = (Math.random() - 0.5) * this.shake * 2;
-        const sy = (Math.random() - 0.5) * this.shake * 1.4;
-        ctx.translate(Math.round(sx), Math.round(sy));
+        const sx = Math.round(((Math.random() - 0.5) * this.shake * 2) / PX) * PX;
+        const sy = Math.round(((Math.random() - 0.5) * this.shake * 1.4) / PX) * PX;
+        ctx.translate(sx, sy);
       }
 
-      // Arena Background
+      // 1. Bright Chunky Pixel Colosseum Backdrop
       if (images.arena) {
         ctx.drawImage(images.arena, 0, 0, CANVAS_W, CANVAS_H);
       } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-        grad.addColorStop(0, "#1e1233");
-        grad.addColorStop(0.65, "#4c1d3d");
-        grad.addColorStop(1, "#3b2c1e");
-        ctx.fillStyle = grad;
+        ctx.fillStyle = "#6bc4ff";
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       }
 
-      // Center VS emblem during IDLE or early STARE_DOWN
+      // 2. Animated Pixel Torches & Cheering Crowd
+      this._drawAnimatedColosseumExtras(nowSec);
+
+      // 3. Center prompt / VS emblem
       if (this.mode === "IDLE") {
         ctx.save();
-        ctx.font = '20px "Press Start 2P", monospace';
+        ctx.font = '18px "Press Start 2P", monospace';
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(246, 196, 83, 0.9)";
-        ctx.strokeStyle = "#09060e";
-        ctx.lineWidth = 6;
-        const label = "PICK A FIGHTER";
-        ctx.strokeText(label, OPP_HOME_X - 40, 210);
-        ctx.fillText(label, OPP_HOME_X - 40, 210);
+        ctx.strokeStyle = "#231712";
+        ctx.lineWidth = 7;
+        ctx.strokeText("PICK A FIGHTER", OPP_HOME_X - 25, 210);
+        ctx.fillStyle = "#ffd24c";
+        ctx.fillText("PICK A FIGHTER", OPP_HOME_X - 25, 210);
         ctx.restore();
-      } else if (this.mode === "SEQUENCE" && this.seqTime >= 0.8 && this.seqTime < 2.05) {
+      } else if (this.mode === "SEQUENCE" && this.seqTime >= 1.05 && this.seqTime < 2.25) {
         ctx.save();
-        ctx.font = '44px "Press Start 2P", monospace';
+        ctx.font = '46px "Press Start 2P", monospace';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.strokeStyle = "#09060e";
-        ctx.lineWidth = 10;
-        ctx.strokeText("VS", CANVAS_W / 2, 225);
-        ctx.fillStyle = "#f6c453";
-        ctx.fillText("VS", CANVAS_W / 2, 225);
+        ctx.strokeStyle = "#231712";
+        ctx.lineWidth = 11;
+        ctx.strokeText("VS", CANVAS_W / 2, 230);
+        ctx.fillStyle = "#ffd24c";
+        ctx.fillText("VS", CANVAS_W / 2, 230);
         ctx.restore();
       }
 
-      // Draw Fighters
-      this._drawFighter(this.player, false);
-      this._drawFighter(this.opponent, true);
+      // 4. Hooded Cloak shadow-clone afterimages
+      for (const a of this.afterimages) {
+        this._drawFighter(a, a.flipX, Math.max(0, (a.life / a.maxLife) * 0.48));
+      }
 
-      // Draw VFX
-      for (const v of this.vfxEffects) this._drawVfx(v);
+      // 5. Modular 343-Combo Paper-Doll Fighters
+      this._drawFighter(this.player, false, 1);
+      this._drawFighter(this.opponent, true, 1);
 
-      // Draw Particles
+      // 6. Weapon-Driven & Armor-Driven Chunky Pixel VFX
+      for (const v of this.weaponVfx) this._drawWeaponVfx(v);
+      for (const v of this.armorVfx) this._drawArmorVfx(v);
+
+      // 7. Chunky Integer-Grid Particles (exact 5px / 10px blocks!)
       for (const p of this.particles) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+        fillLogicalRect(Math.round(p.x / PX), Math.round(p.y / PX), p.blocks, p.blocks, p.color);
         ctx.restore();
       }
 
-      // Draw Floating Texts
+      // 8. Floating Stat & Match Popups
       for (const f of this.floatingTexts) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.4);
         ctx.font = `${f.size}px "Press Start 2P", monospace`;
         ctx.textAlign = "center";
-        ctx.strokeStyle = "#09060e";
+        ctx.strokeStyle = "#231712";
         ctx.lineWidth = 6;
         ctx.strokeText(f.text, Math.round(f.x), Math.round(f.y));
         ctx.fillStyle = f.color;
@@ -1001,7 +1245,6 @@
         ctx.restore();
       }
 
-      // Impact Flash
       if (this.flashAlpha > 0.01) {
         ctx.fillStyle = `rgba(255, 255, 255, ${this.flashAlpha})`;
         ctx.fillRect(-30, -30, CANVAS_W + 60, CANVAS_H + 60);
@@ -1014,8 +1257,9 @@
       if (!this.lastTs) this.lastTs = ts;
       const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
       this.lastTs = ts;
-      this.update(dt, ts / 1000);
-      this.render();
+      const nowSec = ts / 1000;
+      this.update(dt, nowSec);
+      this.render(nowSec);
       requestAnimationFrame((next) => this.tick(next));
     },
   };
@@ -1064,7 +1308,7 @@
       btn.addEventListener("mouseenter", () => {
         if (currentPhase !== "SELECT") return;
         hoveredSlug = w.slug;
-        engine.player.slug = w.slug;
+        engine.setPreviewFighter(w.slug);
         dom.playerName.textContent = w.display_name.toUpperCase();
         sfx.hover();
       });
@@ -1198,7 +1442,6 @@
       activeRoundId = null;
       updateRecord(data.record);
 
-      // Reveal cups
       dom.grailGrid.querySelectorAll(".grail-cup-btn").forEach((btn) => {
         const num = Number(btn.dataset.num);
         const badge = btn.querySelector(".grail-badge");
@@ -1304,20 +1547,26 @@
       await Promise.all([createNewSession(), fetchRoster()]);
       buildRosterCards();
 
-      const preloadPromises = [
+      await Promise.all([
         loadImage("/static/assets/arena_bg.png").then((img) => {
           images.arena = img;
         }),
         loadImage("/static/assets/sprites/grail_sheet.png").then((img) => {
           images.grail = img;
         }),
-        ...roster.map((w) =>
-          loadImage(w.sprite_url).then((img) => {
-            images.warriors[w.slug] = img;
-          })
-        ),
-      ];
-      await Promise.all(preloadPromises);
+        loadImage("/static/assets/sprites/heads_sheet.png").then((img) => {
+          images.heads = img;
+        }),
+        loadImage("/static/assets/sprites/armors_back_sheet.png").then((img) => {
+          images.armorsBack = img;
+        }),
+        loadImage("/static/assets/sprites/armors_front_sheet.png").then((img) => {
+          images.armorsFront = img;
+        }),
+        loadImage("/static/assets/sprites/weapons_sheet.png").then((img) => {
+          images.weapons = img;
+        }),
+      ]);
 
       if (roster.length > 0) {
         hoveredSlug = roster[0].slug;
